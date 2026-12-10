@@ -21,8 +21,8 @@ python git_scope.py --repo /path/to/repo --ref main --author 'alice@example.org'
 - Author and message: case-insensitive literal substring matches; both are optional and combined with AND. Author matches the raw name/email, not a verified identity. Message includes subject and body.
 - Date: `--date-field committer` (default, compatible with the prototype) uses the committer timestamp; `--date-field author` uses the original author timestamp. `--since` is inclusive and `--until` exclusive. Both require an explicit timezone. Rebasing or importing a commit can change its committer timestamp without changing its author timestamp. Neither timestamp proves when work actually happened.
 - Shallow: fails unless `--allow-shallow` is explicit, then warns on stderr in integer mode or reports `shallow: true` and `history_complete: false` in JSON. A zero in a shallow history does not establish that no older matching commits exist. In non-shallow mode, `history_complete: true` reports a successful traversal from the selected ref in a non-shallow local repository, not the full history of a remote or proof of repository integrity.
-- Ancestry: replacement refs are ignored. A nonempty or non-regular legacy `info/grafts` entry makes the command exit 2 without a count, even with `--allow-shallow`. The tool does not change that file or the repository.
-- Output: integer by default; JSON includes the resolved commit hash, matching commit IDs, filters, and traversal mode. Invalid input or failed Git operations exit 2. Never changes the repository.
+- Ancestry: replacement refs are ignored. A nonempty or non-regular legacy `info/grafts` entry makes the command exit 2 without a count, even with `--allow-shallow`. The tool does not edit the grafts file.
+- Output: integer by default; JSON includes the resolved commit hash, matching commit IDs, filters, and traversal mode. Invalid input or failed Git operations exit 2. The tool does not edit refs, configuration, or working-tree files. In a partial clone, Git may fetch a missing object while resolving a ref and add it to the local object store. This command is not guaranteed to run offline against incomplete repositories.
 
 For example, to inspect the author timestamp rather than the committer timestamp:
 
@@ -42,6 +42,8 @@ Tests create real temporary Git repositories with deterministic dates and verify
 
 ## Limitations
 
-This prototype buffers log output in memory; huge repositories may need streaming. It has not been validated on Windows/macOS, older Git versions, malformed object databases, partial clones, concurrently changing repositories, or every Git configuration. Commit authorship and timestamps are user-controlled and are not proof of human work or identity; the tool does not count GitHub PRs or establish program eligibility. No PyPI package or upstream integration is included.
+This prototype buffers log output in memory; huge repositories may need streaming. It has not been broadly validated across Git versions, Windows/macOS, malformed object databases, concurrently changing repositories, or every Git configuration. Commit authorship and timestamps are user-controlled and are not proof of human work or identity; the tool does not count GitHub PRs or establish program eligibility. No PyPI package or upstream integration is included.
+
+Partial clones received only an isolated local smoke test with blobless and treeless fixtures. These tests used a local file transport; HTTP and SSH remotes were not tested. See [Git’s partial clone documentation](https://git-scm.com/docs/partial-clone).
 
 License: MIT. AI-assisted implementation prepared for Ten; no claim of external review or production readiness. No third-party project source code was imported in this revision.
