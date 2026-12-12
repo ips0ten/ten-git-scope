@@ -133,6 +133,43 @@ class ScopeTests(unittest.TestCase):
         output = subprocess.check_output([sys.executable, str(script), '--repo', self.repo, '--author', 'Alice', '--json'])
         self.assertEqual(json.loads(output)['count'], 2)
 
+    def test_cli_json_is_utf8_regardless_of_stdout_encoding(self):
+        script = Path(__file__).resolve().parents[1] / 'git_scope.py'
+        for encoding, ref in (('cp1252', 'feature/café'), ('ascii:strict', 'feature/درس'),
+                              ('utf-16-le', 'feature/مراجعة')):
+            with self.subTest(encoding=encoding):
+                self.git('branch', ref)
+                args = [sys.executable, str(script), '--repo', self.repo, '--ref', ref, '--json']
+                expected = subprocess.check_output(args, env=dict(os.environ, PYTHONIOENCODING='UTF-8'))
+                run = subprocess.run(args, env=dict(os.environ, PYTHONIOENCODING=encoding),
+                                     capture_output=True)
+                self.assertEqual(run.returncode, 0, run.stderr)
+                self.assertEqual(run.stdout, expected)
+                result = json.loads(run.stdout.decode('utf-8'))
+                self.assertEqual(result['ref'], ref)
+                self.assertEqual(result['resolved_commit'], self.c)
+                self.assertEqual(result['count'], 3)
+
+    @unittest.skipUnless(os.name == 'posix', 'byte-valued Git refs require POSIX argv')
+    def test_cli_json_ref_with_undecodable_bytes_exits_without_partial_output(self):
+        script = Path(__file__).resolve().parents[1] / 'git_scope.py'
+        ref = b'feature/legacy-\xff'
+        try:
+            self.git('branch', ref)
+        except subprocess.CalledProcessError as exc:
+            if b'cannot lock ref' not in exc.stderr:
+                raise
+            self.skipTest('Git cannot store a ref with these bytes on this filesystem')
+        args = [sys.executable, str(script), '--repo', self.repo, '--ref', ref]
+        env = dict(os.environ, PYTHONUTF8='1', PYTHONIOENCODING='UTF-8')
+        plain = subprocess.check_output(args, env=env)
+        self.assertEqual(plain.strip(), b'3')
+        run = subprocess.run(args + ['--json'], env=env, capture_output=True)
+        self.assertEqual(run.returncode, 2, run.stderr)
+        self.assertEqual(run.stdout, b'')
+        self.assertIn(b'--json requires Unicode ref and filter arguments', run.stderr)
+        self.assertNotIn(b'Traceback', run.stderr)
+
     def cli(self, *args, cwd=None, **git_env):
         script = Path(__file__).resolve().parents[1] / 'git_scope.py'
         return subprocess.run([sys.executable, str(script), *args], cwd=cwd,
