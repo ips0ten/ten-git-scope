@@ -128,7 +128,13 @@ def main(argv=None):
     except (ValueError, OSError) as exc:
         parser.exit(2, f'git-scope: {exc}\n')
     if args.json:
-        print(json.dumps(result, ensure_ascii=False, indent=2))
+        # This is a UTF-8 wire format, independent of the terminal's text encoding.
+        # Encode the complete document first so invalid arguments never emit partial JSON.
+        try:
+            payload = (json.dumps(result, ensure_ascii=False, indent=2) + '\n').encode('utf-8')
+        except UnicodeEncodeError:
+            parser.exit(2, 'git-scope: --json requires Unicode ref and filter arguments\n')
+        sys.stdout.buffer.write(payload)
     else:
         if result['shallow']:
             print('warning: shallow history; count may be incomplete', file=sys.stderr)
