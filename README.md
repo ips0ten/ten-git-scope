@@ -18,7 +18,7 @@ python git_scope.py --repo /path/to/repo --ref main --author 'alice@example.org'
 
 - Ref: a revision that resolves to one commit; defaults to `HEAD`. Counts all reachable commits, including merges, once. `--first-parent` restricts traversal.
 - Repository: `--repo` selects a directory (defaults to the current directory). Normal repositories, linked worktrees, and bare repositories are supported. Inherited repository-local overrides such as `GIT_DIR` and `GIT_SHALLOW_FILE` are ignored, so a Git hook can inspect a different repository without inspecting its own by accident. Use the repository or worktree path rather than an environment override.
-- Author and message: case-insensitive literal substring matches; both are optional and combined with AND. Author matches the raw name/email, not a verified identity. Message includes subject and body.
+- Author and message: case-insensitive literal substring matches; both are optional and combined with AND. Author matches the raw name/email, not a verified identity. Message includes subject and body. If a text filter needs a field that Git emits as invalid UTF-8, the command exits 2 without a partial count. Date-only counts do not decode author or message text.
 - Date: `--date-field committer` (default, compatible with the prototype) uses the committer timestamp; `--date-field author` uses the original author timestamp. `--since` is inclusive and `--until` exclusive. Both require an explicit timezone. Rebasing or importing a commit can change its committer timestamp without changing its author timestamp. Neither timestamp proves when work actually happened.
 - Shallow: fails unless `--allow-shallow` is explicit, then warns on stderr in integer mode or reports `shallow: true` and `history_complete: false` in JSON. A zero in a shallow history does not establish that no older matching commits exist. In non-shallow mode, `history_complete: true` reports a successful traversal from the selected ref in a non-shallow local repository, not the full history of a remote or proof of repository integrity.
 - Ancestry: replacement refs are ignored. A nonempty or non-regular legacy `info/grafts` entry makes the command exit 2 without a count, even with `--allow-shallow`. The tool does not edit the grafts file.
@@ -38,7 +38,7 @@ The JSON `filters.date_field` records the timestamp basis even if neither bound 
 python -m unittest discover -s tests -v
 ```
 
-Tests create real temporary Git repositories with deterministic dates and verify filtering, merges, shallow clones, detached HEAD, invalid refs, and CLI JSON. No remote services are required. The 25 tests also cover distinct author and committer dates, nonmonotonic timestamps, repository selection under inherited Git variables, and rejection of local ancestry overrides.
+Tests create real temporary Git repositories with deterministic dates and verify filtering, merges, shallow clones, detached HEAD, invalid refs, and CLI JSON. No remote services are required. The tests also cover distinct author and committer dates, nonmonotonic timestamps, repository selection under inherited Git variables, and rejection of local ancestry overrides.
 
 ## Limitations
 

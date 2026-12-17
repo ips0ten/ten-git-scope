@@ -61,6 +61,13 @@ def check_history_layout(repo, env):
     return shallow == b'true'
 
 
+def filter_text(raw, field, oid):
+    try:
+        return raw.decode('utf-8')
+    except UnicodeDecodeError as exc:
+        raise ValueError(f'commit {oid} has invalid UTF-8 in {field}; refusing partial count') from exc
+
+
 def count(repo, ref='HEAD', author=None, since=None, until=None, message=None,
           first_parent=False, allow_shallow=False, date_field='committer'):
     if date_field not in ('author', 'committer'):
@@ -92,15 +99,18 @@ def count(repo, ref='HEAD', author=None, since=None, until=None, message=None,
         raise ValueError('unexpected Git log format; refusing partial count')
     matched = []
     for i in range(0, len(fields), 5):
-        oid, name, email, stamp, body = [v.decode('utf-8', 'replace') for v in fields[i:i+5]]
+        raw_oid, name, email, stamp, body = fields[i:i+5]
+        oid = raw_oid.decode('ascii')
         t = int(stamp)
-        if author is not None and author.casefold() not in f'{name} <{email}>'.casefold():
-            continue
         if since is not None and t < since:
             continue
         if until is not None and t >= until:
             continue
-        if message is not None and message.casefold() not in body.casefold():
+        if author is not None:
+            identity = filter_text(name + b' <' + email + b'>', 'author identity', oid)
+            if author.casefold() not in identity.casefold():
+                continue
+        if message is not None and message.casefold() not in filter_text(body, 'message', oid).casefold():
             continue
         matched.append(oid)
     return {'ref': ref, 'resolved_commit': sha, 'count': len(matched), 'commits': matched,
