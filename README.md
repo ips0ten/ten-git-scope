@@ -13,10 +13,10 @@ Inspired by the feature request [GatorEducator/gatorgrader#284](https://github.c
 Requires Python 3.11+ and a recent Git. The clean-extraction review passed on Linux with Python 3.12.16 and Git 2.56.1. No external Python packages.
 
 ```sh
-python git_scope.py --repo /path/to/repo --ref main --author 'alice@example.org' --message 'fix' --since 2026-01-01T00:00:00Z --until 2026-02-01T00:00:00Z --json
+python git_scope.py --repo /path/to/repo --ref refs/heads/main --author 'alice@example.org' --message 'fix' --since 2026-01-01T00:00:00Z --until 2026-02-01T00:00:00Z --json
 ```
 
-- Ref: a revision that resolves to one commit; defaults to `HEAD`. Counts all reachable commits, including merges, once. `--first-parent` restricts traversal.
+- Ref: a revision that resolves to one commit; defaults to `HEAD`. Counts all reachable commits, including merges, once. `--first-parent` restricts traversal. Use `refs/heads/NAME` for a branch or `refs/tags/NAME` for a tag when the short name could refer to either.
 - Repository: `--repo` selects a directory (defaults to the current directory). Normal repositories, linked worktrees, and bare repositories are supported. Inherited repository-local overrides such as `GIT_DIR` and `GIT_SHALLOW_FILE` are ignored, so a Git hook can inspect a different repository without inspecting its own by accident. Use the repository or worktree path rather than an environment override.
 - Author and message: case-insensitive literal substring matches; both are optional and combined with AND. Author matches the raw name/email, not a verified identity. Message includes subject and body.
 - Date: `--date-field committer` (default, compatible with the prototype) uses the committer timestamp; `--date-field author` uses the original author timestamp. `--since` is inclusive and `--until` exclusive. Both require an explicit timezone. Rebasing or importing a commit can change its committer timestamp without changing its author timestamp. Neither timestamp proves when work actually happened.
@@ -30,7 +30,7 @@ For example, to inspect the author timestamp rather than the committer timestamp
 python git_scope.py --repo /path/to/repo --date-field author --since 2026-01-01T00:00:00Z --json
 ```
 
-The JSON `filters.date_field` records the timestamp basis even if neither bound is set. Consumers should check `history_complete` before using a count. The integer output is retained for compatibility; do not use `--allow-shallow` with scripts that discard warnings unless they consume JSON and check the flag.
+The JSON `filters.date_field` records the timestamp basis even if neither bound is set. Consumers should check `history_complete` before using a count. For a repeatable audit, record the repository identity, the full `resolved_commit` value, and the original flags. Later, use the recorded commit as `--ref` with the same flags in a checkout that still has the commit and its required history. A branch or tag name can move. The integer output is retained for compatibility; do not use `--allow-shallow` with scripts that discard warnings unless they consume JSON and check the flag.
 
 ## Verification
 
