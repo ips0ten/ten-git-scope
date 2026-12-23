@@ -32,6 +32,16 @@ python git_scope.py --repo /path/to/repo --date-field author --since 2026-01-01T
 
 The JSON `filters.date_field` records the timestamp basis even if neither bound is set. Consumers should check `history_complete` before using a count. The integer output is retained for compatibility; do not use `--allow-shallow` with scripts that discard warnings unless they consume JSON and check the flag.
 
+### Offline history audit
+
+By default, the partial-clone caveat above applies. To explicitly forbid Git object fetching, use:
+
+```sh
+python git_scope.py --repo /path/to/repo --offline --json
+```
+
+This mode requires a Git version that accepts its global [`--no-lazy-fetch` option](https://git-scm.com/docs/git); unsupported versions fail closed with exit 2. Git transports are also denied for the invocation. The raw author filter intentionally skips the [mailmap lookup](https://git-scm.com/docs/git-log) in this mode. Required commit objects must already be present locally; missing trees or blobs not needed by history traversal need not be fetched. Successful offline JSON includes `offline: true`; the default JSON schema is unchanged. This does not turn shallow history into complete history or provide a general sandbox for the installed Git executable.
+
 ## Verification
 
 ```sh
@@ -44,6 +54,6 @@ Tests create real temporary Git repositories with deterministic dates and verify
 
 This prototype buffers log output in memory; huge repositories may need streaming. It has not been broadly validated across Git versions, Windows/macOS, malformed object databases, concurrently changing repositories, or every Git configuration. Commit authorship and timestamps are user-controlled and are not proof of human work or identity; the tool does not count GitHub PRs or establish program eligibility. No PyPI package or upstream integration is included.
 
-Partial clones received only an isolated local smoke test with blobless and treeless fixtures. These tests used a local file transport; HTTP and SSH remotes were not tested. See [Git’s partial clone documentation](https://git-scm.com/docs/partial-clone).
+Offline regression tests cover blobless and treeless local fixtures, SHA-1 and SHA-256, and missing required commits. They inspect Git's Trace2 child-process events and confirm an unchanged object store during offline audits. These tests used a local file transport; HTTP and SSH remotes were not tested. See [Git’s partial clone documentation](https://git-scm.com/docs/partial-clone).
 
 License: MIT. AI-assisted implementation prepared for Ten; no claim of external review or production readiness. No third-party project source code was imported in this revision.
