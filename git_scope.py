@@ -21,9 +21,14 @@ GIT_REPO_ENV = frozenset({
 })
 
 
-def git(repo, *args, env):
+def git(repo, *args, env, offline=False):
     # Prevent local git replace refs from silently altering the history examined.
-    result = subprocess.run(['git', '--no-replace-objects', '-C', repo, *args],
+    # An unsupported global flag fails before Git enters a repository, rather
+    # than silently relying on an environment variable older Git may ignore.
+    options = ['--no-replace-objects']
+    if offline:
+        options.append('--no-lazy-fetch')
+    result = subprocess.run(['git', *options, '-C', repo, *args],
                             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                             check=False, env=env)
     if result.returncode:
@@ -41,10 +46,10 @@ def instant(value):
         raise argparse.ArgumentTypeError('use an ISO 8601 timestamp with timezone, e.g. 2026-01-01T00:00:00Z') from exc
 
 
-def check_history_layout(repo, env):
+def check_history_layout(repo, env, *, offline=False):
     # Git knows where shared metadata lives for bare and linked worktrees.
     raw = git(repo, 'rev-parse', '--is-shallow-repository', '--git-path',
-              'info/grafts', env=env)
+              'info/grafts', env=env, offline=offline)
     shallow, _, graft_path = raw.partition(b'\n')
     shallow = shallow.rstrip(b'\r')
     graft_path = graft_path.rstrip(b'\r\n')
@@ -62,7 +67,7 @@ def check_history_layout(repo, env):
 
 
 def count(repo, ref='HEAD', author=None, since=None, until=None, message=None,
-          first_parent=False, allow_shallow=False, date_field='committer'):
+          first_parent=False, allow_shallow=False, date_field='committer', offline=False):
     if date_field not in ('author', 'committer'):
         raise ValueError("date_field must be author or committer")
     if since is not None and until is not None and since >= until:
@@ -72,18 +77,26 @@ def count(repo, ref='HEAD', author=None, since=None, until=None, message=None,
     env = {key: value for key, value in os.environ.items()
            if key.upper() not in GIT_REPO_ENV
            and not key.upper().startswith(('GIT_CONFIG_KEY_', 'GIT_CONFIG_VALUE_'))}
-    shallow = check_history_layout(repo, env)
+    if offline:
+        # Defense in depth: deny every Git transport if a command attempts one.
+        # This is not a general network sandbox for the Git executable.
+        env['GIT_ALLOW_PROTOCOL'] = ''
+    shallow = check_history_layout(repo, env, offline=offline)
     if shallow and not allow_shallow:
         raise ValueError('shallow repository: fetch full history or use --allow-shallow')
     sha = git(repo, 'rev-parse', '--verify', '--end-of-options',
-              ref + '^{commit}', env=env).strip().decode('ascii')
+              ref + '^{commit}', env=env, offline=offline).strip().decode('ascii')
     # Filter after traversal rather than --since, which can prune nonmonotonic history.
     date_placeholder = '%at' if date_field == 'author' else '%ct'
     args = ['log', '--no-show-signature', '--no-notes', '--no-decorate', '--encoding=UTF-8',
             '-z', f'--format=%H%x00%an%x00%ae%x00{date_placeholder}%x00%B']
+    # Raw %an/%ae do not require a mailmap. In offline mode, skip the
+    # otherwise implicit mailmap lookup, which can need omitted trees/blobs.
+    if offline:
+        args.append('--no-mailmap')
     if first_parent:
         args.append('--first-parent')
-    raw = git(repo, *args, sha, '--', env=env)
+    raw = git(repo, *args, sha, '--', env=env, offline=offline)
     fields = raw.split(b'\0')
     if fields[-1] != b'':
         raise ValueError('unexpected unterminated Git log')
@@ -103,9 +116,12 @@ def count(repo, ref='HEAD', author=None, since=None, until=None, message=None,
         if message is not None and message.casefold() not in body.casefold():
             continue
         matched.append(oid)
-    return {'ref': ref, 'resolved_commit': sha, 'count': len(matched), 'commits': matched,
+    result = {'ref': ref, 'resolved_commit': sha, 'count': len(matched), 'commits': matched,
             'shallow': shallow, 'history_complete': not shallow, 'first_parent': first_parent,
             'filters': {'date_field': date_field, 'author': author, 'since_epoch': since, 'until_epoch': until, 'message': message}}
+    if offline:
+        result['offline'] = True
+    return result
 
 
 def main(argv=None):
@@ -120,11 +136,13 @@ def main(argv=None):
     parser.add_argument('--message', help='case-insensitive literal substring in commit message')
     parser.add_argument('--first-parent', action='store_true')
     parser.add_argument('--allow-shallow', action='store_true')
+    parser.add_argument('--offline', action='store_true',
+                        help='disable Git lazy object fetching; requires Git supporting --no-lazy-fetch')
     parser.add_argument('--json', action='store_true')
     args = parser.parse_args(argv)
     try:
         result = count(args.repo, args.ref, args.author, args.since, args.until, args.message,
-                       args.first_parent, args.allow_shallow, args.date_field)
+                       args.first_parent, args.allow_shallow, args.date_field, offline=args.offline)
     except (ValueError, OSError) as exc:
         parser.exit(2, f'git-scope: {exc}\n')
     if args.json:
