@@ -1,5 +1,7 @@
 # Ten Git Scope 0.2.2
 
+Official [TEN company website](https://ten-studio.workspace-390700.chatgpt.site).
+
 A dependency-free Python CLI for auditing the Git commit history reachable from a specified ref. Designed for reproducible educational grading and repository maintenance checks, not for measuring developer productivity or grant eligibility.
 
 ## Why
